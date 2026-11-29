@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>I’m Proud of My Sheru</title>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;1,500;1,600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#07061a;--ink:#fff4fa;--soft:#c9bfe8;--rose:#ff8fb8;--gold:#ffd98a;--glass:rgba(24,16,56,.62);--line:rgba(255,160,205,.35);
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:dark}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#07061a}}
+:root[data-theme="dark"]{--bg:#07061a}
+html{scroll-padding-top:env(safe-area-inset-top,0px);height:100%}
+*{box-sizing:border-box}
+body{margin:0;height:100%;background:radial-gradient(ellipse at 50% 55%,#1b1245 0%,#0b0828 45%,var(--bg) 100%);color:var(--ink);font-family:"Cormorant Garamond",Georgia,serif;overflow:hidden;-webkit-tap-highlight-color:transparent}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;cursor:grab}
+canvas.hot{cursor:pointer}
+header{position:fixed;top:calc(env(safe-area-inset-top,0px) + 18px);left:0;right:0;text-align:center;pointer-events:none;padding:0 16px}
+h1{margin:0;font-size:clamp(30px,6vw,52px);font-weight:600;font-style:italic;letter-spacing:.01em;text-shadow:0 0 28px rgba(255,143,184,.55)}
+header p{margin:4px 0 0;font-size:clamp(17px,2.6vw,21px);color:var(--soft)}
+#card{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 74px);width:min(560px,calc(100% - 32px));transform:translate(-50%,24px) scale(.96);opacity:0;pointer-events:none;
+background:var(--glass);border:1px solid var(--line);border-radius:22px;padding:24px 26px 20px;text-align:center;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+box-shadow:0 0 60px rgba(255,120,190,.25);transition:opacity .45s ease,transform .45s cubic-bezier(.2,.9,.3,1.2)}
+#card.show{opacity:1;transform:translate(-50%,0) scale(1);pointer-events:auto}
+#msg{margin:0;font-size:clamp(23px,4.4vw,30px);line-height:1.35;font-style:italic;font-weight:500}
+#close{margin-top:14px;background:none;border:1px solid var(--line);color:var(--soft);font:inherit;font-size:18px;padding:5px 20px;border-radius:99px;cursor:pointer}
+#close:hover,#close:focus-visible{border-color:var(--rose);color:var(--ink);outline:none}
+footer{position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) + 16px);left:0;right:0;display:flex;justify-content:center;align-items:center;gap:14px;font-size:19px;color:var(--soft)}
+#rnd{background:rgba(255,143,184,.16);border:1px solid var(--line);color:var(--ink);font:inherit;font-size:18px;padding:7px 18px;border-radius:99px;cursor:pointer}
+#rnd:hover,#rnd:focus-visible{background:rgba(255,143,184,.3);outline:none}
+</style>
+</head>
+<body>
+<canvas id="sky" aria-label="A galaxy of stars. Click a glowing star to read a message."></canvas>
+<header><h1>I’m Proud of My Sheru</h1><p>Touch a glowing star and see why</p></header>
+<div id="card" role="status" aria-live="polite"><p id="msg"></p><button id="close">Close</button></div>
+<footer><span id="count"></span><button id="rnd">Surprise me</button></footer>
+<script>
+const MSGS=[
+"I’m proud of my Sheru, every single day.",
+"You work so hard, and I see it. I’m so proud of you.",
+"Even on your tired days, you are still amazing, and I’m proud of you.",
+"Look how far you’ve come, my Sheru. I’m proud of every step.",
+"Your heart is the best thing about you, and I’m proud to know it.",
+"You didn’t give up, even when it was hard. That makes me so proud.",
+"I’m proud of how kind you are to everyone around you.",
+"You are stronger than you think, my Sheru.",
+"Thank you for being exactly who you are. I’m proud of that person.",
+"Your smile makes my whole world brighter.",
+"I’m proud of you for trying, even when you were scared.",
+"You are loved so much, more than all the stars in this sky.",
+"Whatever happens, I’m proud of you. Always.",
+"You make me believe in good things.",
+"I’m proud of your courage, your patience, and your big dreams.",
+"You’re allowed to rest. You’ve already done so much.",
+"You turn hard things into victories, and I’m proud to cheer for you.",
+"My Sheru, you are one of a kind.",
+"I’m proud of the way you keep growing.",
+"You’re doing better than you think. I promise.",
+"Every little win of yours is a big win for me too.",
+"I’m proud to have you in my life.",
+"You have a beautiful way of making people feel safe and loved.",
+"I’m proud of you for being honest, gentle and strong all at once.",
+"No matter how heavy the day was, I’m proud of you for getting through it.",
+"Your dreams are so big, and I know you can reach them.",
+"I’m proud of who you are, and even prouder of who you’re becoming.",
+"You are my favorite star, my Sheru.",
+"You never have to be perfect for me to be proud of you.",
+"I love you, I’m proud of you, and I always will be."
+];
+const cv=document.getElementById("sky"),ctx=cv.getContext("2d");
+const card=document.getElementById("card"),msgEl=document.getElementById("msg"),cnt=document.getElementById("count");
+const reduce=matchMedia("(prefers-reduced-motion: reduce)").matches;
+let W,H,DPR,CX,CY,R,TILT=.6;
+const ARMS=3,SPIN=3.4,rnd=(a,b)=>a+Math.random()*(b-a);
+const gauss=()=>(Math.random()+Math.random()+Math.random()-1.5)/1.5;
+let bg=[],dust=[],stars=[],bursts=[],shoot=null,seen=new Set(),rot=0,drag=0,order=[];
+function build(){
+  bg=Array.from({length:Math.round(W*H/4500)},()=>({x:Math.random()*W,y:Math.random()*H,s:rnd(.4,1.4),p:rnd(0,6.28),v:rnd(.5,2)}));
+  dust=Array.from({length:2200},()=>{
+    const f=Math.pow(Math.random(),.65),a=Math.floor(Math.random()*ARMS);
+    const hue=[330,285,215,45][Math.floor(Math.random()*4)];
+    return{f,t:a*6.283/ARMS+f*SPIN+gauss()*(.55-f*.25),s:rnd(.5,1.7),hue,l:rnd(65,92),o:rnd(.25,.8)};
+  });
+  stars=MSGS.map((m,i)=>{
+    const f=.1+.86*(i/(MSGS.length-1)),a=i%ARMS;
+    return{m,f,t:a*6.283/ARMS+f*SPIN+rnd(-.22,.22),p:rnd(0,6.28),z:rnd(11,18),hue:[335,45,300,200][i%4],x:0,y:0};
+  });
+}
+function resize(){
+  DPR=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;
+  cv.width=W*DPR;cv.height=H*DPR;ctx.setTransform(DPR,0,0,DPR,0,0);
+  CX=W/2;CY=H*.52;R=Math.min(W*.46,H*.5/TILT*.92);build();
+}
+function place(o,r){const a=o.t+rot;return[CX+Math.cos(a)*o.f*R*(r||1),CY+Math.sin(a)*o.f*R*TILT]}
+function sparkle(x,y,z,hue,a){
+  const g=ctx.createRadialGradient(x,y,0,x,y,z*2.2);
+  g.addColorStop(0,`hsla(${hue},100%,92%,${a})`);g.addColorStop(.25,`hsla(${hue},100%,75%,${a*.55})`);g.addColorStop(1,`hsla(${hue},100%,70%,0)`);
+  ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,z*2.2,0,6.283);ctx.fill();
+  ctx.strokeStyle=`hsla(${hue},100%,95%,${a})`;ctx.lineWidth=1.2;ctx.beginPath();
+  ctx.moveTo(x-z*1.5,y);ctx.lineTo(x+z*1.5,y);ctx.moveTo(x,y-z*1.5);ctx.lineTo(x,y+z*1.5);ctx.stroke();
+}
+function frame(ts){
+  const t=ts/1000;if(!reduce&&!drag)rot+=.0009;
+  ctx.globalCompositeOperation="source-over";ctx.clearRect(0,0,W,H);
+  for(const b of bg){ctx.globalAlpha=.35+.65*Math.abs(Math.sin(t*b.v*.6+b.p));ctx.fillStyle="#fff";ctx.fillRect(b.x,b.y,b.s,b.s)}
+  ctx.globalAlpha=1;
+  const core=ctx.createRadialGradient(CX,CY,0,CX,CY,R*.38);
+  core.addColorStop(0,"rgba(255,225,200,.55)");core.addColorStop(.35,"rgba(255,140,190,.2)");core.addColorStop(1,"rgba(120,80,255,0)");
+  ctx.save();ctx.translate(CX,CY);ctx.scale(1,TILT);ctx.translate(-CX,-CY);ctx.fillStyle=core;ctx.beginPath();ctx.arc(CX,CY,R*.38,0,6.283);ctx.fill();ctx.restore();
+  ctx.globalCompositeOperation="lighter";
+  for(const d of dust){const[x,y]=place(d);ctx.globalAlpha=d.o*(.75+.25*Math.sin(t*2+d.t*9));ctx.fillStyle=`hsl(${d.hue},90%,${d.l}%)`;ctx.fillRect(x,y,d.s,d.s)}
+  ctx.globalAlpha=1;
+  for(const s of stars){
+    const[x,y]=place(s);s.x=x;s.y=y;
+    const pulse=.8+.2*Math.sin(t*1.8+s.p),done=seen.has(s.m);
+    sparkle(x,y,s.z*pulse*(done?.7:1),done?45:s.hue,done?.55:1);
+  }
+  if(!shoot&&!reduce&&Math.random()<.004)shoot={x:rnd(0,W),y:rnd(0,H*.4),vx:rnd(6,9),vy:rnd(2,4),l:1};
+  if(shoot){ctx.strokeStyle=`rgba(255,240,255,${shoot.l})`;ctx.lineWidth=1.6;ctx.beginPath();ctx.moveTo(shoot.x,shoot.y);ctx.lineTo(shoot.x-shoot.vx*8,shoot.y-shoot.vy*8);ctx.stroke();
+    shoot.x+=shoot.vx;shoot.y+=shoot.vy;shoot.l-=.018;if(shoot.l<=0)shoot=null}
+  for(const b of bursts){b.l-=.02;b.x+=b.vx;b.y+=b.vy;b.vy+=.03;ctx.globalAlpha=Math.max(b.l,0);ctx.fillStyle=`hsl(${b.h},100%,80%)`;ctx.font=`${b.s}px serif`;ctx.fillText("♥",b.x,b.y)}
+  bursts=bursts.filter(b=>b.l>0);ctx.globalAlpha=1;
+  requestAnimationFrame(frame);
+}
+function pick(px,py){
+  let best=null,bd=1e9;
+  for(const s of stars){const d=Math.hypot(s.x-px,s.y-py);if(d<bd){bd=d;best=s}}
+  return bd<30?best:null;
+}
+function open(s){
+  msgEl.textContent=s.m;card.classList.add("show");seen.add(s.m);
+  for(let i=0;i<16;i++)bursts.push({x:s.x,y:s.y,vx:rnd(-2,2),vy:rnd(-3.2,-.6),l:rnd(.7,1),h:rnd(320,350),s:rnd(10,20)});
+  cnt.textContent=`${seen.size} of ${MSGS.length} stars opened`;
+}
+function surprise(){
+  const left=stars.filter(s=>!seen.has(s.m)),pool=left.length?left:stars;
+  open(pool[Math.floor(Math.random()*pool.length)]);
+}
+let down=null;
+cv.addEventListener("pointerdown",e=>{down={x:e.clientX,y:e.clientY,r:rot};drag=1;cv.setPointerCapture(e.pointerId)});
+cv.addEventListener("pointermove",e=>{
+  if(down&&Math.hypot(e.clientX-down.x,e.clientY-down.y)>6)rot=down.r+(e.clientX-down.x)*.004;
+  else if(!down)cv.classList.toggle("hot",!!pick(e.clientX,e.clientY));
+});
+cv.addEventListener("pointerup",e=>{
+  const moved=down&&Math.hypot(e.clientX-down.x,e.clientY-down.y)>6;
+  drag=0;if(!moved){const s=pick(e.clientX,e.clientY);if(s)open(s);else card.classList.remove("show")}down=null;
+});
+document.getElementById("close").onclick=()=>card.classList.remove("show");
+document.getElementById("rnd").onclick=surprise;
+addEventListener("keydown",e=>{if(e.key==="Escape")card.classList.remove("show")});
+addEventListener("resize",resize);
+cnt.textContent=`0 of ${MSGS.length} stars opened`;
+resize();requestAnimationFrame(frame);
+</script>
+</body>
+</html>
